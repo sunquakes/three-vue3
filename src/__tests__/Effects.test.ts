@@ -94,3 +94,57 @@ describe('weather effects', () => {
     snow.dispose()
   })
 })
+
+function createGround() {
+  return new THREE.Mesh(
+    new THREE.PlaneGeometry(4, 4),
+    new THREE.MeshStandardMaterial({ color: 0x888888 })
+  )
+}
+
+function findShell(object: THREE.Object3D) {
+  return object.children.find((child) => child.userData.isSnowCover) as THREE.Mesh | undefined
+}
+
+describe('SnowCover timeline', () => {
+  it('holds the layer while the direction is zero', () => {
+    const scene = new THREE.Scene()
+    scene.add(createGround())
+
+    const cover = new SnowCover({ scene, duration: 2 })
+    cover.update(1)
+    cover.setDirection(0)
+    cover.update(10)
+
+    expect(cover.value).toBeCloseTo(0.5)
+
+    cover.dispose()
+  })
+
+  it('melts back to zero, removes the shells and grows again', () => {
+    const scene = new THREE.Scene()
+    const ground = createGround()
+    scene.add(ground)
+
+    const cover = new SnowCover({ scene, duration: 1, meltDuration: 2 })
+    cover.update(1)
+    expect(cover.value).toBe(1)
+
+    cover.setDirection(-1)
+    cover.update(1)
+    expect(cover.value).toBeCloseTo(0.5)
+
+    cover.update(1)
+    expect(cover.value).toBe(0)
+    expect(findShell(ground)).toBeUndefined()
+    expect(cover.isMelted).toBe(true)
+
+    // Restarting re-attaches the shells and grows the layer again.
+    cover.setDirection(1)
+    expect(findShell(ground)).toBeDefined()
+    cover.update(0.5)
+    expect(cover.value).toBeCloseTo(0.5)
+
+    cover.dispose()
+  })
+})

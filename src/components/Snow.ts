@@ -1,4 +1,11 @@
-import { defineComponent, onBeforeUnmount, onMounted, PropType, watch } from 'vue'
+import {
+  defineComponent,
+  defineExpose,
+  onBeforeUnmount,
+  onMounted,
+  PropType,
+  watch
+} from 'vue'
 import * as THREE from 'three'
 import { NodeMaterial } from 'three/webgpu'
 import {
@@ -26,6 +33,18 @@ import {
 } from 'three/tsl'
 import { useScene } from '../context/SceneContext'
 import { SnowCover } from '../utils/SnowCover'
+
+/** Imperative controls exposed by `<tv-snow>` through its template ref. */
+export interface SnowHandle {
+  /** Thins the snowfall out; once the last flake is gone the layer melts away. */
+  stop(): void
+  /** Resumes the snowfall and grows the layer back. */
+  start(): void
+  /** Switches between `stop()` and `start()`. */
+  toggle(): void
+  /** Whether the snowfall was stopped and has not been restarted yet. */
+  readonly stopped: boolean
+}
 
 export default defineComponent({
   name: 'TvSnow',
@@ -88,6 +107,16 @@ export default defineComponent({
     accumulationColor: {
       type: [String, Number, Object] as PropType<string | number | THREE.Color>,
       default: 0xffffff
+    },
+    /** Seconds the flakes need to thin out after `stop()` or fill back in after `start()`. */
+    stopFadeDuration: {
+      type: Number,
+      default: 3
+    },
+    /** Seconds a fully grown layer needs to melt after the snowfall stops. */
+    meltDuration: {
+      type: Number,
+      default: 6
     }
   },
   setup(props) {
@@ -99,7 +128,34 @@ export default defineComponent({
     let snowTexture: THREE.CanvasTexture | null = null
     let cover: SnowCover | null = null
     let timeUniform: ReturnType<typeof uniform> | null = null
+    let fadeUniform: ReturnType<typeof uniform> | null = null
     let animationId: number | null = null
+    // Remaining flake fraction (`1` full snowfall, `0` fully stopped) and its
+    // requested target. The exposed controls flip the target; the frame loop
+    // eases the current value towards it.
+    let fade = 0
+    let targetFade = 1
+
+    function stop() {
+      targetFade = 0
+    }
+
+    function start() {
+      targetFade = 1
+    }
+
+    function toggle() {
+      targetFade = targetFade > 0 ? 0 : 1
+    }
+
+    defineExpose({
+      stop,
+      start,
+      toggle,
+      get stopped() {
+        return targetFade === 0
+      }
+    })
 
     function destroy() {
       if (animationId !== null) {
@@ -118,6 +174,7 @@ export default defineComponent({
       material = null
       snowTexture = null
       timeUniform = null
+      fadeUniform = null
     }
 
     function create() {
@@ -127,6 +184,11 @@ export default defineComponent({
       if (!scene || !sceneComponents?.camera) {
         return
       }
+
+      // The snowfall always eases in from zero, so both the first mount and a
+      // restart build up gradually instead of popping in at full density. A
+      // stopped snowfall stays stopped because its target is still zero.
+      fade = 0
 
       const {
         count,
@@ -143,7 +205,9 @@ export default defineComponent({
         accumulationTargets,
         accumulationThickness,
         accumulationDuration,
-        accumulationColor
+        accumulationColor,
+        stopFadeDuration,
+        meltDuration
       } = props
 
       // Quad-based particle geometry: 4 vertices per particle, 6 indices per
@@ -168,6 +232,10 @@ export default defineComponent({
       const speedArr = new Float32Array(count * 4)
       const phaseArr = new Float32Array(count * 4)
       const sizeArr = new Float32Array(count * 4)
+      // Per-flake stop threshold in `0..0.85`: as the remaining fraction drops
+      // below a flake's threshold it disappears, so stopping thins the snowfall
+      // out instead of dimming every flake at once.
+      const fadeArr = new Float32Array(count * 4)
 
       for (let i = 0; i < count; i++) {
         const x = (Math.random() - 0.5) * range
@@ -176,6 +244,7 @@ export default defineComponent({
         const particleSpeed = 0.3 + Math.random() * 0.7
         const phase = Math.random() * 6.28318
         const particleSize = Math.random()
+        const fadeThreshold = Math.random() * 0.85
 
         for (let j = 0; j < 4; j++) {
           const vIdx = i * 4 + j
@@ -193,6 +262,7 @@ export default defineComponent({
           speedArr[vIdx] = particleSpeed
           phaseArr[vIdx] = phase
           sizeArr[vIdx] = particleSize
+          fadeArr[vIdx] = fadeThreshold
         }
       }
 
@@ -216,6 +286,7 @@ export default defineComponent({
       geometry.setAttribute('aSpeed', new THREE.Float32BufferAttribute(speedArr, 1))
       geometry.setAttribute('aPhase', new THREE.Float32BufferAttribute(phaseArr, 1))
       geometry.setAttribute('aSize', new THREE.Float32BufferAttribute(sizeArr, 1))
+      geometry.setAttribute('aFade', new THREE.Float32BufferAttribute(fadeArr, 1))
       geometry.setIndex(new THREE.BufferAttribute(indices, 1))
       const geometryRef = geometry
 
@@ -304,10 +375,12 @@ export default defineComponent({
         )
       }
       const uOpacity = uniform(opacity)
+      const uFade = uniform(fade)
       // Sizes are authored in CSS pixels, so scale them to the renderer's
       // physical pixels to keep flakes looking the same on every display.
       const pixelRatio = renderer?.getPixelRatio?.() ?? 1
       timeUniform = uTime
+      fadeUniform = uFade
 
       // vAlpha varying shared between vertex and fragment
       const vAlpha = varying(float(0))
@@ -325,6 +398,7 @@ export default defineComponent({
         const aSpeed = attribute<'float'>('aSpeed', 'float')
         const aPhase = attribute<'float'>('aPhase', 'float')
         const aSize = attribute<'float'>('aSize', 'float')
+        const aFade = attribute<'float'>('aFade', 'float')
 
         // Elapsed fall time in "fall cycles" and the current cycle progress.
         const fallTime = uTime.mul(aSpeed).mul(0.15)
@@ -405,7 +479,15 @@ export default defineComponent({
         // bottom; smaller flakes are also a little dimmer, which adds depth.
         const fadeIn = smoothstep(float(0.0), float(0.06), t)
         const fadeOut = oneMinus(smoothstep(float(0.93), float(1.0), t))
-        vAlpha.assign(fadeIn.mul(fadeOut).mul(float(0.55).add(aSize.mul(0.45))))
+        // Stopping thins the field: each flake vanishes once the remaining
+        // fraction falls below its own threshold.
+        const thinning = smoothstep(float(0.0), float(0.12), uFade.sub(aFade))
+        vAlpha.assign(
+          fadeIn
+            .mul(fadeOut)
+            .mul(float(0.55).add(aSize.mul(0.45)))
+            .mul(thinning)
+        )
 
         return vec4(centerClip.x.add(offsetX), centerClip.y.add(offsetY), centerClip.z, centerClip.w)
       })()
@@ -424,13 +506,15 @@ export default defineComponent({
 
       // Snow settles on the surrounding scene meshes: a shell is added to every
       // eligible surface and grows to its final thickness over
-      // `accumulationDuration` seconds, then stays put.
+      // `accumulationDuration` seconds. It stays put until the snowfall is
+      // stopped, then melts away over `meltDuration` seconds.
       if (accumulate) {
         cover = new SnowCover({
           scene,
           targets: accumulationTargets,
           thickness: accumulationThickness,
           duration: accumulationDuration,
+          meltDuration,
           color: accumulationColor,
           renderer
         })
@@ -449,7 +533,35 @@ export default defineComponent({
         // the snowfall speed or on the frame rate.
         const delta = Math.min(Math.max((now - lastTime) / 1000, 0), 0.1)
         lastTime = now
-        cover?.update(delta)
+
+        // Ease the remaining flake fraction towards the requested target. Going
+        // down thins the snowfall out; going up brings it back.
+        const fadeStep = delta / Math.max(stopFadeDuration, 0.001)
+        if (fade > targetFade) {
+          fade = Math.max(targetFade, fade - fadeStep)
+        } else if (fade < targetFade) {
+          fade = Math.min(targetFade, fade + fadeStep)
+        }
+        if (fadeUniform) {
+          ;(fadeUniform as { value: number }).value = fade
+        }
+        if (mesh) {
+          mesh.visible = fade > 0
+        }
+
+        if (cover) {
+          // Snow only settles once the flake field is back at full density;
+          // while the snowfall is easing in or out the layer holds, then it
+          // melts only after every flake is gone and regrows once the field is
+          // full.
+          if (targetFade > 0) {
+            cover.setDirection(fade === 1 ? 1 : 0)
+          } else {
+            cover.setDirection(fade === 0 ? -1 : 0)
+          }
+          cover.update(delta)
+        }
+
         animationId = requestAnimationFrame(animate)
       }
       animationId = requestAnimationFrame(animate)
@@ -474,7 +586,9 @@ export default defineComponent({
         props.accumulationTargets,
         props.accumulationThickness,
         props.accumulationDuration,
-        props.accumulationColor
+        props.accumulationColor,
+        props.stopFadeDuration,
+        props.meltDuration
       ],
       create
     )

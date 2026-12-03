@@ -1,6 +1,7 @@
 <template>
   <tv-scene class="scene" bg-color="rgb(40, 42, 54)" @created="created">
     <tv-snow
+      ref="snowRef"
       :count="1200"
       :speed="0.5"
       :color="0xffffff"
@@ -16,10 +17,20 @@
 </template>
 
 <script lang="ts" setup>
-import { onBeforeUnmount } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+import type { SnowHandle } from 'three-vue3'
 import * as THREE from 'three'
 
+const snowRef = ref<SnowHandle | null>(null)
 const objects: THREE.Object3D[] = []
+let timer = 0
+
+// Loop the start/stop cycle so the build-up, the settling layer and the melt
+// are always visible: 3s fade-in, 6s of accumulation, 1s at full cover, then
+// 3s fade-out, 6s of melting and 1s of bare ground before the next restart.
+onMounted(() => {
+  timer = window.setInterval(() => snowRef.value?.toggle(), 10000)
+})
 
 const created = (scene, { camera }) => {
   camera.position.set(0, 1.6, 6)
@@ -57,6 +68,8 @@ const created = (scene, { camera }) => {
 }
 
 onBeforeUnmount(() => {
+  window.clearInterval(timer)
+  snowRef.value = null
   objects.forEach((object) => {
     const mesh = object as THREE.Mesh
     mesh.geometry.dispose()

@@ -57,6 +57,8 @@ Rules for `<tv-scene>`:
 | Load OBJ + MTL  | `<tv-obj-loader>`            | `OBJLoader()`      |
 | Rain            | `<tv-rain>`                  | `RainEffect`       |
 | Snow            | `<tv-snow>`                  | `SnowEffect`       |
+| Stop snowfall / melt the layer | `<tv-snow ref="snow">`, then `snow.stop()` / `start()` / `toggle()` | no class |
+| Start / stop rain gradually | `<tv-rain ref="rain">`, then `rain.stop()` / `start()` / `toggle()`; ramps via `start-fade-duration` / `stop-fade-duration` | no class |
 | Bloom           | `<tv-bloom>`                 | no class           |
 | Height fog      | `<tv-height-fog>`            | no class           |
 | Ocean surface   | `<tv-water>`                 | no class           |

@@ -22,11 +22,34 @@ title: 雨
 ```vue
 <template>
   <tv-scene class="scene" bg-color="rgb(40, 42, 54)" @created="created">
-    <tv-rain :count="3000" :speed="0.8" :color="0x87ceeb" :range="30" :height="20" />
+    <tv-rain
+      ref="rainRef"
+      :count="3000"
+      :speed="0.8"
+      :color="0x87ceeb"
+      :range="30"
+      :height="20"
+    />
   </tv-scene>
 </template>
 
 <script lang="ts" setup>
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+import type { RainHandle } from 'three-vue3'
+
+const rainRef = ref<RainHandle | null>(null)
+let timer = 0
+
+// 自动循环开始与停止，便于观察雨量渐入和渐出：
+// 2 秒渐入、2 秒满雨、2 秒渐出、2 秒无雨，然后重复。
+onMounted(() => {
+  timer = window.setInterval(() => rainRef.value?.toggle(), 4000)
+})
+
+onBeforeUnmount(() => {
+  window.clearInterval(timer)
+})
+
 const created = (_scene, { camera }) => {
   if (!camera) return
   camera.position.set(0, 0, 4)
@@ -138,6 +161,35 @@ const created = (scene, { camera, controls }) => {
 
 设置 `:splash="false"` 可保留碰撞但关闭涟漪，`splashColor`、`splashSize`、`splashDuration` 用于调整涟漪。
 
+## 开始与停止
+
+雨出现时会从无到有慢慢变大，也可以通过组件模板 ref 暴露的命令式控制随时停下。`stop()` 让雨滴逐渐变少，`start()` 让它重新变多，`toggle()` 在两者之间切换。雨滴是一颗一颗出现和消失的，而不是整片同时变淡。两段渐变的快慢都可以配置：`startFadeDuration`（默认 `2` 秒）和 `stopFadeDuration`（默认 `2` 秒）。
+
+```vue
+<template>
+  <tv-scene class="scene" bg-color="rgb(40, 42, 54)">
+    <tv-rain ref="rainRef" :count="3000" :start-fade-duration="3" :stop-fade-duration="3" />
+  </tv-scene>
+  <button @click="rainRef?.toggle()">停止下雨 / 继续下雨</button>
+</template>
+
+<script lang="ts" setup>
+import { ref } from 'vue'
+import type { RainHandle } from 'three-vue3'
+
+const rainRef = ref<RainHandle | null>(null)
+</script>
+```
+
+### 方法
+
+| 名称    | 参数     | 说明                           |
+| ------- | -------- | ------------------------------ |
+| stop    | () => void | 让雨滴逐渐变少直到完全停下   |
+| start   | () => void | 让雨从无到有重新变大         |
+| toggle  | () => void | 在停止和运行之间切换         |
+| stopped | boolean（只读） | 雨是否已停止且尚未重新开始 |
+
 ## 属性
 
 | 名称               | 类型                     | 默认值         | 描述                                         |
@@ -150,6 +202,8 @@ const created = (scene, { camera, controls }) => {
 | windX              | number                   | `0.1`          | `可选` X 轴风力。                            |
 | windZ              | number                   | `0`            | `可选` Z 轴风力。                            |
 | opacity            | number                   | `0.8`          | `可选` 雨滴不透明度。                        |
+| startFadeDuration  | number                   | `2`            | `可选` 雨开始下时从无到有变大所需的秒数。    |
+| stopFadeDuration   | number                   | `2`            | `可选` 调用 `stop()` 后雨滴变少直到停下所需的秒数。 |
 | heightMap          | string \| Texture        | -              | `可选` 雨滴碰撞的灰度高度图。                |
 | heightMapSize      | number                   | `range`        | `可选` 高度图覆盖的世界尺寸。                |
 | heightMapAmplitude | number                   | `height * 0.4` | `可选` 高度图带来的垂直起伏范围。            |
