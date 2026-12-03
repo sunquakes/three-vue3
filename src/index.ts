@@ -45,6 +45,8 @@ export default {
 // component
 export { default as Scene } from './components/Scene'
 export type { GridHelperOptions } from './components/Scene'
+export type { RainHandle } from './components/Rain'
+export type { SnowHandle } from './components/Snow'
 
 // class
 export { default as Renderer } from './utils/Renderer'

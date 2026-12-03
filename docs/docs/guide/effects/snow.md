@@ -23,6 +23,7 @@ The same effect is available as the `SnowEffect` class when you are not using th
 <template>
   <tv-scene class="scene" bg-color="rgb(40, 42, 54)" @created="created">
     <tv-snow
+      ref="snowRef"
       :count="1200"
       :speed="0.5"
       :color="0xffffff"
@@ -38,10 +39,20 @@ The same effect is available as the `SnowEffect` class when you are not using th
 </template>
 
 <script lang="ts" setup>
-import { onBeforeUnmount } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+import type { SnowHandle } from 'three-vue3'
 import * as THREE from 'three'
 
+const snowRef = ref<SnowHandle | null>(null)
 const objects: THREE.Object3D[] = []
+let timer = 0
+
+// Loop the start/stop cycle so the build-up, the settling layer and the melt
+// are always visible: 3s fade-in, 6s of accumulation, 1s at full cover, then
+// 3s fade-out, 6s of melting and 1s of bare ground before the next restart.
+onMounted(() => {
+  timer = window.setInterval(() => snowRef.value?.toggle(), 10000)
+})
 
 const created = (scene, { camera }) => {
   camera.position.set(0, 1.6, 6)
@@ -80,6 +91,7 @@ const created = (scene, { camera }) => {
 }
 
 onBeforeUnmount(() => {
+  window.clearInterval(timer)
   objects.forEach((object) => {
     const mesh = object as THREE.Mesh
     mesh.geometry.dispose()
@@ -102,6 +114,43 @@ onBeforeUnmount(() => {
 
 :::
 
+## Accumulation
+
+Set `accumulate` to let the snow settle on the upward-facing surfaces of the scene. Every eligible mesh gets a snow shell that is pushed out along its normals, growing from flat tops down to steeper slopes until it reaches `accumulationThickness` after `accumulationDuration` seconds. The layer only starts building once the snowfall has reached full density.
+
+- All scene meshes are detected automatically, including models and tiles added later.
+- Pass `accumulationTargets` to restrict accumulation to specific objects.
+- Back-side (sky boxes), transparent, instanced and skinned meshes are skipped.
+
+## Stopping the snowfall
+
+`<tv-snow>` exposes imperative controls through its template ref. `stop()` thins the snowfall out over `stopFadeDuration` seconds — each flake disappears in turn instead of the whole field dimming at once — and, once the last flake is gone, the accumulated layer melts over `meltDuration` seconds until nothing is left. `start()` brings the snowfall back at the same gradual pace, and only once it is back at full density does the layer start to regrow. `toggle()` switches between the two. The demo above loops this cycle automatically.
+
+```vue
+<template>
+  <tv-scene class="scene" bg-color="rgb(40, 42, 54)">
+    <tv-snow ref="snowRef" accumulate :stop-fade-duration="3" :melt-duration="6" />
+  </tv-scene>
+  <button @click="snowRef?.toggle()">Stop snow / Restart snow</button>
+</template>
+
+<script lang="ts" setup>
+import { ref } from 'vue'
+import type { SnowHandle } from 'three-vue3'
+
+const snowRef = ref<SnowHandle | null>(null)
+</script>
+```
+
+### Methods
+
+| Name    | Parameters | Description                                                        |
+| ------- | ---------- | ------------------------------------------------------------------ |
+| stop    | () => void | Thins the flakes out and then melts the accumulated layer          |
+| start   | () => void | Resumes the snowfall and regrows the melted layer                  |
+| toggle  | () => void | Switches between stopped and running                               |
+| stopped | boolean (read-only) | Whether the snowfall was stopped and has not been restarted |
+
 ## Props
 
 | Name                  | Type                      | Default    | Description                                                       |
@@ -121,6 +170,8 @@ onBeforeUnmount(() => {
 | accumulationThickness | number                    | `0.1`      | `optional` Thickness of the settled snow shell.                   |
 | accumulationDuration  | number                    | `6`        | `optional` Seconds for the snow to reach full thickness.          |
 | accumulationColor     | string \| number \| Color | `0xffffff` | `optional` Color of the settled snow.                             |
+| stopFadeDuration      | number                    | `3`        | `optional` Seconds the flakes thin out after `stop()` or fill back in after `start()`. |
+| meltDuration          | number                    | `6`        | `optional` Seconds the accumulated layer melts after the snowfall stops. |
 
 ## Class usage
 

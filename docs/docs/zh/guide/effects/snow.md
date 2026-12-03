@@ -23,6 +23,7 @@ title: 雪
 <template>
   <tv-scene class="scene" bg-color="rgb(40, 42, 54)" @created="created">
     <tv-snow
+      ref="snowRef"
       :count="1200"
       :speed="0.5"
       :color="0xffffff"
@@ -38,10 +39,19 @@ title: 雪
 </template>
 
 <script lang="ts" setup>
-import { onBeforeUnmount } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+import type { SnowHandle } from 'three-vue3'
 import * as THREE from 'three'
 
+const snowRef = ref<SnowHandle | null>(null)
 const objects: THREE.Object3D[] = []
+let timer = 0
+
+// 自动循环开始与停止，便于持续观察渐入、积雪和融化：
+// 3 秒渐入、6 秒积雪、1 秒满覆盖，然后 3 秒渐渐消失、6 秒融化、1 秒裸地面。
+onMounted(() => {
+  timer = window.setInterval(() => snowRef.value?.toggle(), 10000)
+})
 
 const created = (scene, { camera }) => {
   camera.position.set(0, 1.6, 6)
@@ -80,6 +90,7 @@ const created = (scene, { camera }) => {
 }
 
 onBeforeUnmount(() => {
+  window.clearInterval(timer)
   objects.forEach((object) => {
     const mesh = object as THREE.Mesh
     mesh.geometry.dispose()
@@ -102,6 +113,43 @@ onBeforeUnmount(() => {
 
 :::
 
+## 积雪
+
+设置 `accumulate` 后，雪会落在场景中朝上的表面上。每个可积雪的网格都会生成一层沿法线外扩的雪壳，从水平顶面开始逐渐覆盖到更陡的斜面，并在 `accumulationDuration` 秒后达到 `accumulationThickness` 的厚度。只有在雪花恢复到满密度后，积雪才开始堆积。
+
+- 自动识别场景中的所有网格，包括之后才加载的模型和瓦片。
+- 可通过 `accumulationTargets` 限定只在指定对象上积雪。
+- 背面（天空盒）、透明、实例化和蒙皮网格会被跳过。
+
+## 停止下雪
+
+`<tv-snow>` 通过模板 ref 暴露手动控制方法。调用 `stop()` 后，雪花会在 `stopFadeDuration` 秒内逐渐减少 —— 每片雪花依次消失，而不是整体一起变淡 —— 待雪花完全停歇后，积雪再在 `meltDuration` 秒内慢慢融化，直至完全消失。`start()` 会以同样的节奏让雪花逐渐变多，待雪花恢复到满密度后积雪才开始重新堆积，`toggle()` 则在两者之间切换。上方的示例会自动循环这个开始与结束的过程。
+
+```vue
+<template>
+  <tv-scene class="scene" bg-color="rgb(40, 42, 54)">
+    <tv-snow ref="snowRef" accumulate :stop-fade-duration="3" :melt-duration="6" />
+  </tv-scene>
+  <button @click="snowRef?.toggle()">停止下雪 / 重新下雪</button>
+</template>
+
+<script lang="ts" setup>
+import { ref } from 'vue'
+import type { SnowHandle } from 'three-vue3'
+
+const snowRef = ref<SnowHandle | null>(null)
+</script>
+```
+
+### 方法
+
+| 名称    | 参数     | 说明                                       |
+| ------- | -------- | ------------------------------------------ |
+| stop    | () => void | 让雪花逐渐减少，完全停下后融化积雪       |
+| start   | () => void | 重新下雪，并让积雪重新堆积               |
+| toggle  | () => void | 在停止与重新下雪之间切换                 |
+| stopped | boolean（只读） | 是否已停止下雪且尚未重新开始 |
+
 ## 属性
 
 | 名称                  | 类型                      | 默认值     | 描述                                  |
@@ -121,6 +169,8 @@ onBeforeUnmount(() => {
 | accumulationThickness | number                    | `0.1`      | `可选` 积雪层的厚度。                 |
 | accumulationDuration  | number                    | `6`        | `可选` 积雪达到最厚的秒数。           |
 | accumulationColor     | string \| number \| Color | `0xffffff` | `可选` 积雪颜色。                     |
+| stopFadeDuration      | number                    | `3`        | `可选` 调用 `stop()` 后雪花消失、或调用 `start()` 后雪花变多所需的秒数。 |
+| meltDuration          | number                    | `6`        | `可选` 雪停后积雪完全融化所需的秒数。 |
 
 ## 类用法
 

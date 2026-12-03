@@ -22,11 +22,34 @@ The same effect is available as the `RainEffect` class when you are not using th
 ```vue
 <template>
   <tv-scene class="scene" bg-color="rgb(40, 42, 54)" @created="created">
-    <tv-rain :count="3000" :speed="0.8" :color="0x87ceeb" :range="30" :height="20" />
+    <tv-rain
+      ref="rainRef"
+      :count="3000"
+      :speed="0.8"
+      :color="0x87ceeb"
+      :range="30"
+      :height="20"
+    />
   </tv-scene>
 </template>
 
 <script lang="ts" setup>
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+import type { RainHandle } from 'three-vue3'
+
+const rainRef = ref<RainHandle | null>(null)
+let timer = 0
+
+// Loop the start/stop cycle so the build-up and thin-out are always visible:
+// 2s fade-in, 2s of full rain, 2s fade-out, 2s of no rain, then repeat.
+onMounted(() => {
+  timer = window.setInterval(() => rainRef.value?.toggle(), 4000)
+})
+
+onBeforeUnmount(() => {
+  window.clearInterval(timer)
+})
+
 const created = (_scene, { camera }) => {
   if (!camera) return
   camera.position.set(0, 0, 4)
@@ -138,6 +161,35 @@ const created = (scene, { camera, controls }) => {
 
 Set `:splash="false"` to keep the collision but skip the ripples, and use `splashColor`, `splashSize` and `splashDuration` to tune them.
 
+## Starting and stopping
+
+Rain builds up from nothing when it appears, and can be stopped again through the imperative controls exposed by the component's template ref. `stop()` thins the drops out, `start()` brings them back, and `toggle()` switches between the two. Drops appear and disappear one by one instead of the whole field dimming at once. Both ramp speeds are configurable: `startFadeDuration` (default `2`) and `stopFadeDuration` (default `2`) are measured in seconds.
+
+```vue
+<template>
+  <tv-scene class="scene" bg-color="rgb(40, 42, 54)">
+    <tv-rain ref="rainRef" :count="3000" :start-fade-duration="3" :stop-fade-duration="3" />
+  </tv-scene>
+  <button @click="rainRef?.toggle()">Stop rain / Start rain</button>
+</template>
+
+<script lang="ts" setup>
+import { ref } from 'vue'
+import type { RainHandle } from 'three-vue3'
+
+const rainRef = ref<RainHandle | null>(null)
+</script>
+```
+
+### Methods
+
+| Name    | Parameters | Description                                              |
+| ------- | ---------- | -------------------------------------------------------- |
+| stop    | () => void | Thins the rain out until no drop is left                 |
+| start   | () => void | Builds the rain back up from nothing                     |
+| toggle  | () => void | Switches between stopped and running                     |
+| stopped | boolean (read-only) | Whether the rain was stopped and has not been restarted |
+
 ## Props
 
 | Name                | Type                     | Default        | Description                                                     |
@@ -150,6 +202,8 @@ Set `:splash="false"` to keep the collision but skip the ripples, and use `splas
 | windX               | number                   | `0.1`          | `optional` Wind force on the X axis.                            |
 | windZ               | number                   | `0`            | `optional` Wind force on the Z axis.                            |
 | opacity             | number                   | `0.8`          | `optional` Raindrop opacity.                                    |
+| startFadeDuration   | number                   | `2`            | `optional` Seconds the rain needs to build up from nothing.      |
+| stopFadeDuration    | number                   | `2`            | `optional` Seconds the rain needs to thin out after `stop()`.    |
 | heightMap           | string \| Texture        | -              | `optional` Grayscale height map the drops collide with.          |
 | heightMapSize       | number                   | `range`        | `optional` World size covered by the height map.                |
 | heightMapAmplitude  | number                   | `height * 0.4` | `optional` Vertical extent added by the height map.             |

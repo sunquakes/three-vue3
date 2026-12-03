@@ -21,9 +21,14 @@ export interface SnowCoverOptions {
   targets?: THREE.Object3D | THREE.Object3D[]
   thickness?: number
   duration?: number
+  /** Seconds a full layer needs to melt completely. Defaults to `duration`. */
+  meltDuration?: number
   color?: THREE.ColorRepresentation
   renderer?: { isWebGPURenderer?: boolean } | null
 }
+
+/** Growth direction of the layer: `1` grows, `0` holds, `-1` melts. */
+export type SnowCoverDirection = 1 | 0 | -1
 
 const DEFAULT_THICKNESS = 0.1
 const DEFAULT_DURATION = 6
@@ -37,8 +42,11 @@ export class SnowCover {
   private readonly scene: THREE.Scene
   private readonly targets: THREE.Object3D[] | null
   private readonly duration: number
+  private readonly meltDuration: number
   private readonly progress: ReturnType<typeof createSnowCoverMaterial>['progress']
   private readonly shells = new Map<THREE.Mesh, THREE.Mesh>()
+  private direction: SnowCoverDirection = 1
+  private melted = false
   private scanElapsed = 0
   private disposed = false
 
@@ -47,12 +55,14 @@ export class SnowCover {
     targets,
     thickness = DEFAULT_THICKNESS,
     duration = DEFAULT_DURATION,
+    meltDuration = duration,
     color = 0xffffff,
     renderer
   }: SnowCoverOptions) {
     this.scene = scene
     this.targets = targets ? (Array.isArray(targets) ? targets : [targets]) : null
     this.duration = Math.max(duration, 0.001)
+    this.meltDuration = Math.max(meltDuration, 0.001)
     const { material, progress } = createSnowCoverMaterial(thickness, color, renderer)
     this.material = material
     this.progress = progress
@@ -63,14 +73,40 @@ export class SnowCover {
     return this.progress.value as number
   }
 
+  /** Whether the layer has melted away and every shell was removed. */
+  get isMelted(): boolean {
+    return this.melted
+  }
+
+  /**
+   * Sets whether the layer grows (`1`), holds (`0`) or melts (`-1`).
+   * Growing again after a full melt re-attaches the shells.
+   */
+  setDirection(direction: SnowCoverDirection): void {
+    if (this.disposed || this.direction === direction) return
+    this.direction = direction
+    if (direction > 0 && this.melted) {
+      this.melted = false
+      this.scanElapsed = 0
+      this.refreshTargets()
+    }
+  }
+
   update(delta: number): void {
     if (this.disposed) return
 
-    if (this.progress.value < 1) {
-      this.progress.value = Math.min(1, (this.progress.value as number) + delta / this.duration)
+    const progress = this.progress.value as number
+    if (this.direction > 0) {
+      if (progress < 1) {
+        this.progress.value = Math.min(1, progress + delta / this.duration)
+      }
+    } else if (this.direction < 0) {
+      const next = Math.max(0, progress - delta / this.meltDuration)
+      this.progress.value = next
+      if (next === 0 && !this.melted) this.removeShells()
     }
 
-    if (!this.targets) {
+    if (!this.targets && this.direction > 0 && !this.melted) {
       this.scanElapsed += delta
       if (this.scanElapsed >= SCAN_INTERVAL) {
         this.scanElapsed = 0
@@ -83,9 +119,14 @@ export class SnowCover {
     if (this.disposed) return
     this.disposed = true
 
+    this.removeShells()
+    this.material.dispose()
+  }
+
+  private removeShells(): void {
+    this.melted = true
     this.shells.forEach((shell) => shell.removeFromParent())
     this.shells.clear()
-    this.material.dispose()
   }
 
   private refreshTargets(): void {
