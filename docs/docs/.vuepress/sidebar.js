@@ -2,24 +2,26 @@ export default function (options) {
   return [
     'getting-started',
     'scene',
-    'parameter-bus',
-    'sky-box',
+    'effects/global-parameters',
     {
       text: options.modelLoaderText,
       collapsible: true,
       children: ['model-loader-component', 'model-loader-function']
     },
-    'popup',
-    'callout',
-    'movable-element',
-    'animation',
-    'model-rotator',
-    'picking',
-    'fit-camera',
     {
-      text: options.meshText,
+      text: options.overlayText,
       collapsible: true,
-      children: ['meshes/wave-circle-mesh', 'meshes/flow-line-mesh']
+      children: ['popup', 'callout']
+    },
+    {
+      text: options.interactionText,
+      collapsible: true,
+      children: ['movable-element', 'picking']
+    },
+    {
+      text: options.animationText,
+      collapsible: true,
+      children: ['animation', 'model-rotator']
     },
     {
       text: options.effectText,
@@ -39,7 +41,7 @@ export default function (options) {
         {
           text: options.skyAtmosphereText,
           collapsible: true,
-          children: ['sky-dome', 'effects/height-fog', 'effects/nebula-galaxy']
+          children: ['sky-box', 'sky-dome', 'effects/height-fog', 'effects/nebula-galaxy']
         },
         {
           text: options.lightText,
@@ -52,7 +54,9 @@ export default function (options) {
             'effects/radar-sweep',
             'effects/signal-wave',
             'effects/force-shield',
-            'effects/scan-reveal'
+            'effects/scan-reveal',
+            'meshes/wave-circle-mesh',
+            'meshes/flow-line-mesh'
           ]
         },
         {

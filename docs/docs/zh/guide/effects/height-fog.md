@@ -137,7 +137,7 @@ onBeforeUnmount(() => {
 | inscatteringExponent      | number                    | `5`        | `可选` 光照方向附近的衰减锐度。    |
 | inscatteringStartDistance | number                    | `0`        | `可选` 从相机多远处开始内散射。    |
 
-光方向不是属性而是共享参数：雾会跟随存储在[参数总线](./parameter-bus)中的太阳方向，从而与天空保持一致。
+光方向不是属性而是共享参数：雾会跟随存储在[全局参数总线](./global-parameters)中的太阳方向，从而与天空保持一致。
 
 ```ts
 globalParameterBus.set('sunDirection', new THREE.Vector3(0.453, 0.423, 0.785))

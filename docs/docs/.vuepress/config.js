@@ -33,7 +33,9 @@ export default defineUserConfig({
               children: getChildren({
                 modelLoaderText: 'Model Loader',
                 gisText: 'GIS',
-                meshText: 'Mesh',
+                overlayText: 'Overlay',
+                interactionText: 'Interaction',
+                animationText: 'Animation',
                 effectText: 'Effect',
                 natureText: 'Nature',
                 skyAtmosphereText: 'Sky & Atmosphere',
@@ -67,7 +69,9 @@ export default defineUserConfig({
               children: getChildren({
                 modelLoaderText: '模型加载器',
                 gisText: '地理',
-                meshText: '网格模型',
+                overlayText: '覆盖层',
+                interactionText: '交互',
+                animationText: '动画',
                 effectText: '效果',
                 natureText: '自然',
                 skyAtmosphereText: '天空与大气',

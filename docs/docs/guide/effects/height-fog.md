@@ -137,7 +137,7 @@ onBeforeUnmount(() => {
 | inscatteringExponent        | number                   | `5`        | `optional` Sharpness of the falloff around the light.     |
 | inscatteringStartDistance   | number                   | `0`        | `optional` Distance from the camera where it starts.      |
 
-The light direction is shared, not a prop: the fog follows the sun stored in the [parameter bus](./parameter-bus), so it matches the sky dome.
+The light direction is shared, not a prop: the fog follows the sun stored in the [global parameters](./global-parameters), so it matches the sky dome.
 
 ```ts
 globalParameterBus.set('sunDirection', new THREE.Vector3(0.453, 0.423, 0.785))
