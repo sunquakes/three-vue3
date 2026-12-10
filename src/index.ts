@@ -81,6 +81,8 @@ export { default as ForceShield } from './effects/ForceShield'
 export type { ForceShieldOptions } from './effects/ForceShield'
 export { default as NebulaGalaxy } from './effects/NebulaGalaxy'
 export type { NebulaGalaxyOptions, GalaxyPalette } from './effects/NebulaGalaxy'
+export { default as ScanReveal } from './utils/ScanReveal'
+export type { ScanRevealOptions } from './utils/ScanReveal'
 export { default as Fireworks } from './effects/Fireworks'
 export type { FireworksOptions } from './effects/Fireworks'
 export { default as TextFireworks } from './effects/TextFireworks'
@@ -97,6 +99,13 @@ export { default as Callout } from './effects/Callout'
 export type { CalloutOptions, LineShape, BendAxis, LabelAnchor } from './effects/Callout'
 export { ParameterBus, globalParameterBus } from './utils/ParameterBus'
 export type { GlobalParameters } from './utils/ParameterBus'
+export { default as InstancePool } from './utils/InstancePool'
+export type {
+  Instance,
+  InstanceState,
+  InstanceTransform,
+  InstancePoolOptions
+} from './utils/InstancePool'
 
 // water & beach
 export { default as Water } from './components/Water'

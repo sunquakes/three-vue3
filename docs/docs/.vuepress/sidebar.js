@@ -51,7 +51,8 @@ export default function (options) {
             'effects/light-pillar',
             'effects/radar-sweep',
             'effects/signal-wave',
-            'effects/force-shield'
+            'effects/force-shield',
+            'effects/scan-reveal'
           ]
         },
         {

@@ -70,6 +70,9 @@ Rules for `<tv-scene>`:
 | Camera framing  | no component                 | `FitCamera`        |
 | Hover/click     | no component                 | `Picker`           |
 | Turntable spin  | no component                 | `ModelRotator`     |
+| Scan reveal     | no component                 | `ScanReveal`       |
+| Recolour a flow line | no component            | `FlowLineMesh.setColor()` |
+| Instance pooling | no component                | `InstancePool`     |
 
 Use components inside a `<tv-scene>`. Use classes when you need explicit lifecycle control, when the scene is created outside Vue, or when the effect lives in a plain three.js module.
 

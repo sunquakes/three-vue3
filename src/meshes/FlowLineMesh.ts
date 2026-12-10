@@ -18,8 +18,10 @@ import {
 } from 'three/tsl'
 import { AxisType } from '../enums/AxisType'
 
-// V-shaped arrow drawing ported from the previous ShaderMaterial version
-function createArrowTexture(arrowColor: [number, number, number]): THREE.CanvasTexture {
+// V-shaped arrow drawing ported from the previous ShaderMaterial version.
+// The mask is always white: the arrow colour is applied through the uniform at
+// draw time, so setColor() can recolour the mesh without rebuilding the texture.
+function createArrowTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas')
   canvas.width = 512
   canvas.height = 256
@@ -29,11 +31,7 @@ function createArrowTexture(arrowColor: [number, number, number]): THREE.CanvasT
 
   ctx.clearRect(0, 0, canvas.width, canvas.height)
 
-  const r = Math.round(arrowColor[0] * 255)
-  const g = Math.round(arrowColor[1] * 255)
-  const b = Math.round(arrowColor[2] * 255)
-
-  ctx.fillStyle = `rgb(${r}, ${g}, ${b})`
+  ctx.fillStyle = 'rgb(255, 255, 255)'
 
   const arrowWidth = 240
   const arrowHeight = 100
@@ -163,7 +161,7 @@ function getLineMaterial(
   lineColorUniform: { value: THREE.Vector4 }
   arrowColorUniform: { value: THREE.Vector3 }
 } {
-  const arrowTexture = createArrowTexture(arrowColor)
+  const arrowTexture = createArrowTexture()
 
   const uTime = uniform(0)
   const uLineColor = uniform(new THREE.Vector4().fromArray(color))
@@ -228,6 +226,18 @@ interface FlowLineMeshOptions {
   speed?: number
 }
 
+type LineColor = [number, number, number, number]
+type ArrowColor = [number, number, number]
+
+interface ColorTransition {
+  fromLine: LineColor
+  toLine: LineColor
+  fromArrow: ArrowColor
+  toArrow: ArrowColor
+  start: number
+  duration: number
+}
+
 // Walk up the parent chain to find the scene an object belongs to
 function findScene(start: THREE.Object3D): THREE.Scene | null {
   let current: THREE.Object3D | null = start
@@ -242,8 +252,12 @@ export default class FlowLineMesh extends THREE.Mesh {
   private timeUniform: ReturnType<typeof uniform>
   private lineColorUniform: { value: THREE.Vector4 }
   private arrowColorUniform: { value: THREE.Vector3 }
-  private readonly origLineColor: [number, number, number, number]
-  private readonly origArrowColor: [number, number, number]
+  private origLineColor: LineColor
+  private origArrowColor: ArrowColor
+  private displayedLine: LineColor
+  private displayedArrow: ArrowColor
+  private transition: ColorTransition | null = null
+  private isWebGPU: boolean = false
   private speed: number = 1
   private startTime: number = Date.now()
   private animationId: number | null = null
@@ -274,8 +288,10 @@ export default class FlowLineMesh extends THREE.Mesh {
     this.lineColorUniform = lineColorUniform
     this.arrowColorUniform = arrowColorUniform
     this.arrowTexture = texture
-    this.origLineColor = [...color] as [number, number, number, number]
-    this.origArrowColor = [...arrowColor] as [number, number, number]
+    this.origLineColor = [...color] as LineColor
+    this.origArrowColor = [...arrowColor] as ArrowColor
+    this.displayedLine = [...this.origLineColor] as LineColor
+    this.displayedArrow = [...this.origArrowColor] as ArrowColor
     this.speed = speed
 
     // Auto-detect the renderer from the scene the mesh belongs to: WebGPU
@@ -285,7 +301,11 @@ export default class FlowLineMesh extends THREE.Mesh {
     this.onAdded = () => {
       const scene = this.getScene()
       const renderer = scene?.userData?.renderer as { isWebGPURenderer?: boolean } | undefined
-      if (renderer) this.applyColor(renderer.isWebGPURenderer === true)
+      if (renderer) {
+        this.isWebGPU = renderer.isWebGPURenderer === true
+        // Re-apply the currently displayed colour so an in-flight tween is kept.
+        this.applyColor(this.displayedLine, this.displayedArrow)
+      }
     }
     this.addEventListener('added', this.onAdded)
 
@@ -299,26 +319,94 @@ export default class FlowLineMesh extends THREE.Mesh {
 
   // Set the color according to the renderer type; WebGPU needs sRGB brightness
   // pre-correction so it matches the WebGL output.
-  private applyColor(isWebGPU: boolean): void {
+  private applyColor(
+    line: LineColor = this.origLineColor,
+    arrow: ArrowColor = this.origArrowColor
+  ): void {
+    this.displayedLine = [...line] as LineColor
+    this.displayedArrow = [...arrow] as ArrowColor
     const brightness = 0.86
-    if (isWebGPU) {
-      const [r, g, b, a] = this.origLineColor
+    if (this.isWebGPU) {
+      const [r, g, b, a] = line
       this.lineColorUniform.value.set(
         Math.pow(r, 2.2) * brightness,
         Math.pow(g, 2.2) * brightness,
         Math.pow(b, 2.2) * brightness,
         a
       )
-      const [ar, ag, ab] = this.origArrowColor
+      const [ar, ag, ab] = arrow
       this.arrowColorUniform.value.set(
         Math.pow(ar, 2.2) * brightness,
         Math.pow(ag, 2.2) * brightness,
         Math.pow(ab, 2.2) * brightness
       )
     } else {
-      this.lineColorUniform.value.fromArray(this.origLineColor)
-      this.arrowColorUniform.value.fromArray(this.origArrowColor)
+      this.lineColorUniform.value.fromArray(line)
+      this.arrowColorUniform.value.fromArray(arrow)
     }
+  }
+
+  // Advance the colour tween with an ease-in-out curve; driven by the shared
+  // frame loop so recolouring adds no extra animation loop.
+  private updateTransition(now: number): void {
+    const transition = this.transition
+    if (!transition) return
+
+    const progress = Math.min(1, (now - transition.start) / (transition.duration * 1000))
+    const t = progress * progress * (3 - 2 * progress)
+    this.applyColor(
+      transition.fromLine.map(
+        (value, index) => value + (transition.toLine[index] - value) * t
+      ) as LineColor,
+      transition.fromArrow.map(
+        (value, index) => value + (transition.toArrow[index] - value) * t
+      ) as ArrowColor
+    )
+
+    if (progress >= 1) {
+      this.origLineColor = [...transition.toLine] as LineColor
+      this.origArrowColor = [...transition.toArrow] as ArrowColor
+      this.transition = null
+    }
+  }
+
+  /**
+   * Recolour the flow line at runtime without rebuilding geometry or material.
+   * `color` is RGB or RGBA in the 0..1 range; when alpha is omitted the current
+   * alpha is kept. `arrowColor` defaults to the line RGB. The WebGPU sRGB
+   * pre-correction is applied automatically, so callers pass plain colors on
+   * both backends.
+   *
+   * `duration` (seconds, default 0) eases from the currently displayed color to
+   * the new one instead of switching instantly; the tween is advanced by the
+   * mesh's existing frame loop and can be interrupted by another call.
+   */
+  setColor(
+    color: [number, number, number, number?],
+    arrowColor?: [number, number, number],
+    duration: number = 0
+  ): this {
+    const [r, g, b, a] = color
+    const toLine: LineColor = [r, g, b, a ?? this.origLineColor[3]]
+    const toArrow: ArrowColor = arrowColor ? [...arrowColor] : [r, g, b]
+
+    if (duration > 0) {
+      this.transition = {
+        fromLine: [...this.displayedLine] as LineColor,
+        toLine,
+        fromArrow: [...this.displayedArrow] as ArrowColor,
+        toArrow,
+        start: Date.now(),
+        duration
+      }
+      return this
+    }
+
+    this.transition = null
+    this.origLineColor = toLine
+    this.origArrowColor = toArrow
+    this.applyColor()
+    return this
   }
 
   private startAnimation() {
@@ -328,6 +416,7 @@ export default class FlowLineMesh extends THREE.Mesh {
       const now = Date.now()
       const time = ((now - this.startTime) / 1000) * this.speed
       ;(this.timeUniform as { value: number }).value = time
+      this.updateTransition(now)
     }
     animate()
   }
@@ -337,6 +426,7 @@ export default class FlowLineMesh extends THREE.Mesh {
       cancelAnimationFrame(this.animationId)
       this.animationId = null
     }
+    this.transition = null
     this.removeEventListener('added', this.onAdded)
     this.parent?.remove(this)
     this.geometry.dispose()
