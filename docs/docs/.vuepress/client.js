@@ -30,6 +30,7 @@ import GlowSpriteDemo from './components/effects/GlowSpriteDemo.vue'
 import RadarSweepDemo from './components/effects/RadarSweepDemo.vue'
 import SignalWaveDemo from './components/effects/SignalWaveDemo.vue'
 import ForceShieldDemo from './components/effects/ForceShieldDemo.vue'
+import ScanRevealDemo from './components/effects/ScanRevealDemo.vue'
 import NebulaGalaxyDemo from './components/effects/NebulaGalaxyDemo.vue'
 import FireworksDemo from './components/effects/FireworksDemo.vue'
 import TextFireworksDemo from './components/effects/TextFireworksDemo.vue'
@@ -114,6 +115,7 @@ export default defineClientConfig({
     app.component('RadarSweepDemo', RadarSweepDemo)
     app.component('SignalWaveDemo', SignalWaveDemo)
     app.component('ForceShieldDemo', ForceShieldDemo)
+    app.component('ScanRevealDemo', ScanRevealDemo)
     app.component('NebulaGalaxyDemo', NebulaGalaxyDemo)
     app.component('FireworksDemo', FireworksDemo)
     app.component('TextFireworksDemo', TextFireworksDemo)

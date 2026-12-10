@@ -126,3 +126,18 @@ const created = (scene, { camera }) => {
 |          | speed  | number              | 1                                            | `optional` The speed of the flow animation.                                       |
 |          | width  | number              | 0.05                                         | `optional` The width of the line.                                                 |
 |          | axis   | AxisType            | AxisType.Z                                   | `optional` The axis the line faces. `X`, `Y`, or `Z`.                             |
+|          | textureRepeat | number        | 20                                           | `optional` How many times the arrow texture repeats along the line.               |
+
+## Methods
+
+| Method   | Parameters                                                            | Returns | Description                                                                                                                                                                                                         |
+| -------- | --------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| setColor | `color: [number, number, number, number?]`, `arrowColor?: [number, number, number]`, `duration?: number` | `this`  | Recolour the line at runtime without rebuilding geometry or material. Alpha is kept when omitted, `arrowColor` defaults to the line RGB, and the WebGPU sRGB pre-correction is applied internally on both backends. `duration` (seconds, default `0`) eases from the current colour to the new one; the tween is driven by the mesh's own frame loop and can be interrupted by another call. |
+
+```ts
+// Keep the current alpha, arrow follows the line colour
+mesh.setColor([1, 0, 0, 0.85])
+
+// Fade to green over 0.6 seconds
+mesh.setColor([0, 1, 0, 0.85], [0, 1, 0], 0.6)
+```
