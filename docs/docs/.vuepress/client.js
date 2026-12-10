@@ -35,7 +35,6 @@ import NebulaGalaxyDemo from './components/effects/NebulaGalaxyDemo.vue'
 import FireworksDemo from './components/effects/FireworksDemo.vue'
 import TextFireworksDemo from './components/effects/TextFireworksDemo.vue'
 import CalloutDemo from './components/CalloutDemo.vue'
-import FitCameraDemo from './components/FitCameraDemo.vue'
 import PickerDemo from './components/PickerDemo.vue'
 import ModelRotatorDemo from './components/ModelRotatorDemo.vue'
 import ParameterBusDemo from './components/ParameterBusDemo.vue'
@@ -120,7 +119,6 @@ export default defineClientConfig({
     app.component('FireworksDemo', FireworksDemo)
     app.component('TextFireworksDemo', TextFireworksDemo)
     app.component('CalloutDemo', CalloutDemo)
-    app.component('FitCameraDemo', FitCameraDemo)
     app.component('PickerDemo', PickerDemo)
     app.component('ModelRotatorDemo', ModelRotatorDemo)
     app.component('ParameterBusDemo', ParameterBusDemo)

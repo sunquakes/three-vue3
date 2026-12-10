@@ -1,15 +1,15 @@
 ---
 lang: en-US
-title: Parameter Bus
+title: Global Parameters
 ---
 
 ::: tip type
-Class
+Class with a process-wide `globalParameterBus` instance.
 :::
 
-`globalParameterBus` is a tiny shared store for scene-wide values. Effects subscribe to a key and react to changes, so a single update reaches the sky dome, the lights, and anything else listening. `sunDirection` is the built-in key.
+Effects such as `SkyDome`, `Water`, `WaterPool` and `HeightFog` share one sun. Instead of passing a `sunDirection` prop to each of them, set it once on the global parameter bus. Effects subscribe to the key and react to changes, so a single update reaches the sky dome, the water surface, the pool reflections and the fog at once.
 
-## Default Usage
+## Usage
 
 <ParameterBusDemo />
 
@@ -79,6 +79,12 @@ onBeforeUnmount(() => {
 
 :::
 
+## Parameters
+
+| Name         | Type              | Default                              | Description                        |
+| ------------ | ----------------- | ------------------------------------ | ---------------------------------- |
+| sunDirection | THREE.Vector3     | `(-0.78, 0.2, -0.6)` normalized      | Shared sun direction used by the sky. |
+
 ## Methods
 
 | Name      | Parameters                                           | Description                                              |
@@ -88,11 +94,17 @@ onBeforeUnmount(() => {
 | subscribe | `<K>(key: K, listener: (value) => void) => () => void` | Subscribes to changes, returns an unsubscribe function. |
 | reset     | `() => void`                                         | Restores the default values.                             |
 
-## GlobalParameters
+## Consumed by
 
-| Name         | Type              | Default                              | Description                        |
-| ------------ | ----------------- | ------------------------------------ | ---------------------------------- |
-| sunDirection | THREE.Vector3     | `(-0.78, 0.2, -0.6)` normalized      | Shared sun direction used by the sky. |
+- [SkyDome](../sky-dome) - sun disc position
+- [Water](./water) - specular sun
+- [WaterPool](./water-pool) - reflections and refracted light
+- [HeightFog](./height-fog) - directional inscattering
+
+## Notes
+
+- The bus is process-wide, so every `tv-scene` on the page sees the same sun. Set it once per page or per app.
+- Effects read the current value when they are created and stay subscribed, so the direction can be changed at any time.
 
 ## Custom instance
 
